@@ -38,6 +38,8 @@ export type ChatRequest = {
   message: string;
   status: ChatRequestStatus;
   created_at: string;
+  /** Set by the database when the status changes (migration 005); not selected by every page. */
+  responded_at?: string | null;
 };
 
 export type Opportunity = {
@@ -85,7 +87,7 @@ export type Database = {
       chat_requests: {
         Relationships: [];
         Row: ChatRequest;
-        Insert: Omit<ChatRequest, "id" | "created_at">;
+        Insert: Omit<ChatRequest, "id" | "created_at" | "responded_at">;
         Update: Partial<Pick<ChatRequest, "status">>;
       };
       opportunities: {

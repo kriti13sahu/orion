@@ -45,9 +45,9 @@ Core use cases:
 ### There is NO stored `role` column. Role is always derived from `graduation_year`.
 
 ```typescript
-function getRole(graduation_year: number): 'student' | 'alumni' {
-  const now = new Date();
-  const graduationDate = new Date(`${graduation_year}-05-01`); // Darden graduates in May
+// src/lib/role.ts — `now` is a parameter so tests can pass a fixed date
+function getRole(graduation_year: number, now: Date = new Date()): 'student' | 'alumni' {
+  const graduationDate = new Date(`${graduation_year}-05-01`); // Darden graduates in May (UTC midnight)
   return now < graduationDate ? 'student' : 'alumni';
 }
 ```
@@ -135,6 +135,9 @@ No `role` column. No `open_to` column. Both handled separately (see below).
 | message | text | |
 | status | text | "pending", "accepted", "declined" |
 | created_at | timestamptz | |
+| responded_at | timestamptz | set by trigger when status changes (migration 005) |
+
+Only the recipient can answer, only once, and only `status` can change (trigger in 005).
 
 ---
 
@@ -150,7 +153,7 @@ No `role` column. No `open_to` column. Both handled separately (see below).
 | is_active | boolean | default true |
 | created_at | timestamptz | |
 
-Only alumni can post type = "job" or "internship". Enforce on frontend AND server-side.
+Only alumni can post type = "job", "internship" or "contract". Enforced in the post form AND by the insert policy in migration 006.
 
 ---
 
@@ -247,54 +250,19 @@ Changes save in real time.
 - [x] Opportunities board (/opportunities) with filter tabs + inline expand
 - [x] Post an opportunity (/opportunities/new, alumni gate for job/internship/contract)
 - [x] Express interest / apply (deduplication via unique constraint + 23505 handling)
+- [x] CI: type check, unit + database tests, build on every PR
+- [x] Request answer time (`responded_at`, 005) and alumni-only job posts enforced in the database (006)
 - [ ] Community feed
 - [ ] Direct messaging
 - [ ] Admin dashboard
 
 ---
 
-## Schema Migration Needed
-Run this SQL in the Supabase SQL Editor before the next build session:
-
-```sql
--- 1. Remove open_to from profiles if it exists
-ALTER TABLE public.profiles DROP COLUMN IF EXISTS open_to;
-
--- 2. Remove role from profiles if it exists
-ALTER TABLE public.profiles DROP COLUMN IF EXISTS role;
-
--- 3. Create availability_status table
-CREATE TABLE IF NOT EXISTS public.availability_status (
-  id          uuid        PRIMARY KEY DEFAULT gen_random_uuid(),
-  user_id     uuid        NOT NULL REFERENCES public.profiles(id) ON DELETE CASCADE,
-  type        text        NOT NULL CHECK (type IN ('coffee_chats', 'cofounder', 'hiring', 'mentorship')),
-  is_active   boolean     NOT NULL DEFAULT false,
-  expires_at  timestamptz,
-  note        text,
-  updated_at  timestamptz NOT NULL DEFAULT now(),
-  UNIQUE (user_id, type)
-);
-
--- 4. Auto-update updated_at
-CREATE TRIGGER availability_status_updated_at
-  BEFORE UPDATE ON public.availability_status
-  FOR EACH ROW EXECUTE FUNCTION public.set_updated_at();
-
--- 5. RLS policies
-ALTER TABLE public.availability_status ENABLE ROW LEVEL SECURITY;
-
-CREATE POLICY "availability: authenticated read"
-  ON public.availability_status FOR SELECT
-  TO authenticated USING (true);
-
-CREATE POLICY "availability: owner insert"
-  ON public.availability_status FOR INSERT
-  TO authenticated WITH CHECK (user_id = auth.uid());
-
-CREATE POLICY "availability: owner update"
-  ON public.availability_status FOR UPDATE
-  TO authenticated USING (user_id = auth.uid());
-```
+## Migrations and tests
+- Schema lives in `supabase/migrations/` (001–006), applied in order in the Supabase SQL Editor. Add a new numbered file for every schema change; never edit an applied one.
+- `npm test` runs unit tests and `tests/database.test.ts`, which applies every migration to an in-memory Postgres (PGlite) and checks the database rules. Add a test there for any new policy or trigger.
+- CI (`.github/workflows/ci.yml`) runs type check, tests and build on every PR.
+- OEC queries: `supabase/queries/oec.sql`. Keep them running when the schema changes (the database test runs each one).
 
 ---
 
