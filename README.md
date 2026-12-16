@@ -28,7 +28,7 @@ Rules that must hold even if someone bypasses the UI live in the database: row-l
 2. **CI** (`.github/workflows/ci.yml`) runs on every PR and push to `master`: install, type check, unit and database tests, production build. Don't merge on red.
 3. A teammate reviews and approves; the author merges.
 4. Database changes ship as a numbered file in `supabase/migrations/`, applied by hand in the Supabase SQL Editor, in order, before the code that needs them.
-5. Hosting: Vercel's Git integration is the intended path (a preview per PR, production on merge to `master`). The app is **not deployed yet**.
+5. Hosting: Vercel deploys every merge to `master` to production at https://orion-nu-one.vercel.app (testers sign in at `/dev-login`). Vercel's per-PR preview builds currently fail, so CI is the check that matters before merge.
 
 ### How we'd know it broke
 
@@ -44,7 +44,7 @@ Rules that must hold even if someone bypasses the UI live in the database: row-l
 | Database + auth | Supabase (Postgres, row-level security, email sign-in) |
 | Styling | Tailwind CSS |
 | Tests | Node's test runner via `tsx`; PGlite (in-memory Postgres) for database rules |
-| Hosting | Vercel (intended) |
+| Hosting | Vercel (production: https://orion-nu-one.vercel.app) |
 
 ---
 
